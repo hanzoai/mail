@@ -78,10 +78,15 @@ Only the Go module path, and only where it affects the build:
   breaks on-disk config and data compatibility. The binary still prints
   `usage: mox ...`. Deliberate: the module rename is what makes the fork
   independently buildable; the rest is branding with real breakage risk.
-- **`webmail/webmail.ts` / `webmail.js`** — still link to `mjl-/mox/issues` for
-  bug reports. `webmail.js` is generated from the `.ts`, so this needs the
-  frontend toolchain, not a `sed`. **Blocking before any deploy** — otherwise our
-  webmail sends Hanzo users to file bugs on upstream's tracker.
+- **`webmail/webmail.ts` / `webmail.js`** — bug-report links now point to
+  `https://github.com/hanzoai/mail/issues` (resolved in `75b0c54`).
+- **Webhook HMAC-SHA256 signing** — `webhook/signature.go` and `queue.HookPost`
+  optionally sign outgoing webhook POST bodies with
+  `X-Hanzo-Mail-Signature: sha256=<hex>` when `HANZO_MAIL_WEBHOOK_SECRET` is set
+  (no-op when unset).
+- **Production deployment assets** — hardened multi-stage non-root `Dockerfile`
+  and `deploy/k8s/statefulset.yaml` (single-replica StatefulSet + RWO PVC +
+  Hanzo KMS `ExternalSecret` + daily `mail backup` CronJob to Hanzo S3).
 
 ## Remaining references to upstream — all intentional
 
@@ -93,7 +98,6 @@ these. Anything else is an accident and should be reviewed:
 | `apidiff/v0.0.9.txt`, `v0.0.10.txt`, `v0.0.11.txt`, `next.txt` | 63 | Historical records of upstream's API. Falsifying them would be dishonest. |
 | `website/index.md`, `install/index.md`, `features/index.md` | 22 | Upstream website prose, not rebranded. |
 | `README.md`, `LLM.md`, `NOTICE` | 16 | Deliberate attribution. |
-| `webmail/webmail.ts`, `webmail.js` | 5 | Upstream issue-tracker links — **the pre-deploy blocker above.** |
 | `mox-/licenses.go` | 1 | The "fork of github.com/mjl-/mox" label in `mail licenses`. |
 | `develop.txt` | 1 | Points at `mjl-/mox-website-files`, a different repo. |
 

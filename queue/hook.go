@@ -1258,6 +1258,9 @@ func HookPost(ctx context.Context, log mlog.Log, hookID int64, attempt int, url,
 	if authz != "" {
 		req.Header.Set("Authorization", authz)
 	}
+	if sig := webhook.SignFromEnv([]byte(payload)); sig != "" {
+		req.Header.Set(webhook.SignatureHeader, sig)
+	}
 	t0 := time.Now()
 	resp, err := hookClient.Do(req)
 	metricHookRequest.Observe(float64(time.Since(t0)) / float64(time.Second))
