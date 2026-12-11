@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -682,4 +683,51 @@ func TestHookListFilterSort(t *testing.T) {
 	lr, err = HookRetiredList(ctxbg, allretiredfilters, HookRetiredSort{})
 	tcheck(t, err, "list single")
 	tcompare(t, lr, []HookRetired{hrlrev[0]})
+}
+
+func TestHookPostSignature(t *testing.T) {
+	const payload = `{"Event":"delivered","QueueMsgID":7}`
+
+	var gotSig string
+	var gotBody []byte
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotSig = r.Header.Get(webhook.SignatureHeader)
+		gotBody, _ = io.ReadAll(r.Body)
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintln(w, "ok")
+	}))
+	defer hs.Close()
+
+	t.Run("unsigned_when_env_unset", func(t *testing.T) {
+		t.Setenv(webhook.SignatureEnvVar, "")
+		gotSig = ""
+		gotBody = nil
+
+		code, _, err := HookPost(ctxbg, pkglog, 1, 1, hs.URL, "", payload)
+		tcheck(t, err, "hook post unsigned")
+		tcompare(t, code, http.StatusOK)
+		tcompare(t, gotSig, "")
+		tcompare(t, string(gotBody), payload)
+	})
+
+	t.Run("signed_when_env_set", func(t *testing.T) {
+		const secret = "hanzo-mail-test-hmac-secret"
+		t.Setenv(webhook.SignatureEnvVar, secret)
+		gotSig = ""
+		gotBody = nil
+
+		code, _, err := HookPost(ctxbg, pkglog, 42, 1, hs.URL, "", payload)
+		tcheck(t, err, "hook post signed")
+		tcompare(t, code, http.StatusOK)
+		tcompare(t, string(gotBody), payload)
+		if !strings.HasPrefix(gotSig, "sha256=") {
+			t.Fatalf("expected sha256= prefix in %s, got %q", webhook.SignatureHeader, gotSig)
+		}
+		if !webhook.Verify([]byte(secret), gotBody, gotSig) {
+			t.Fatalf("received webhook signature %q failed verification", gotSig)
+		}
+		if webhook.Verify([]byte("wrong-secret"), gotBody, gotSig) {
+			t.Fatalf("signature verified under wrong secret")
+		}
+	})
 }
